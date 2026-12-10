@@ -1,0 +1,954 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RoomPlan — Расчёт стоимости",
+    "description": "RoomPlan — учебный калькулятор ремонта и остекления. Все величины задаются в метрах, площади — в м², цены — в рублях. У каждого сервиса отдельный интерфейс и SQLite. Зависимости вызываются через HTTP. Для Try it out используйте существующие UUID из списка расчётов. Методы POST создают сохранённые расчёты. Для облачного размещения используйте адрес из Servers: префикс прокси добавляется к пути операции.",
+    "version": "2.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Состояние"
+        ],
+        "summary": "Проверить работоспособность",
+        "description": "Проверяет только текущий процесс; не подтверждает доступность других сервисов или Open-Meteo.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "Расчёт стоимости",
+                  "version": "2.1.0"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cost/calculate": {
+      "post": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Выполнить самостоятельный расчёт",
+        "description": "Не обращается к другим микросервисам. Успешный результат сохраняется в собственной базе SQLite.",
+        "operationId": "calculate_cost_calculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "packages": {
+                      "type": "integer"
+                    },
+                    "materials_before_discount": {
+                      "type": "integer"
+                    },
+                    "discount_amount": {
+                      "type": "integer"
+                    },
+                    "materials_cost": {
+                      "type": "integer"
+                    },
+                    "labor_cost": {
+                      "type": "integer"
+                    },
+                    "delivery_cost": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "budget": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "budget_remaining": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "within_budget": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "record_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "packages": 9,
+                  "materials_before_discount": 10800,
+                  "discount_amount": 540,
+                  "materials_cost": 10260,
+                  "labor_cost": 0,
+                  "delivery_cost": 0,
+                  "total": 10260,
+                  "record_id": "00000000-0000-0000-0000-000000000001"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/calculations": {
+      "get": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Получить список сохранённых расчётов",
+        "description": "Возвращает до 100 последних записей собственной базы, начиная с новых.",
+        "operationId": "calculations_cost_calculations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/calculations/{record_id}": {
+      "get": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Получить сохранённый расчёт по UUID",
+        "description": "Возвращает исходные параметры и результат. Несуществующий UUID: 404; неверный формат UUID: 422.",
+        "operationId": "calculation_cost_calculations__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            },
+            "description": "UUID существующего сохранённого расчёта"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/materials": {
+      "get": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Запросить список материалов у сервиса 2",
+        "description": "Сервис 3 загружает готовые расчёты материалов.",
+        "operationId": "material_records_cost_materials_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/materials/{record_id}": {
+      "get": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Запросить материалы у сервиса 2 по UUID",
+        "description": "Возвращает запись второго сервиса с рассчитанным количеством упаковок.",
+        "operationId": "material_record_cost_materials__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            },
+            "description": "UUID существующего сохранённого расчёта"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/from-saved": {
+      "post": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Рассчитать по сохранённым данным другого сервиса",
+        "description": "Передайте UUID существующего расчёта. Сервер сам получает площадь или количество упаковок через HTTP; повторный ввод этих значений не нужен.",
+        "operationId": "from_saved_cost_from_saved_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedMaterials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "materials": {
+                      "properties": {
+                        "material_type": {
+                          "type": "string"
+                        },
+                        "area": {
+                          "type": "integer"
+                        },
+                        "required_area": {
+                          "type": "integer"
+                        },
+                        "packages": {
+                          "type": "integer"
+                        },
+                        "purchased_area": {
+                          "type": "number"
+                        },
+                        "leftover_area": {
+                          "type": "number"
+                        },
+                        "record_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "cost": {
+                      "properties": {
+                        "packages": {
+                          "type": "integer"
+                        },
+                        "materials_before_discount": {
+                          "type": "integer"
+                        },
+                        "discount_amount": {
+                          "type": "integer"
+                        },
+                        "materials_cost": {
+                          "type": "integer"
+                        },
+                        "labor_cost": {
+                          "type": "integer"
+                        },
+                        "delivery_cost": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "budget": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "budget_remaining": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "within_budget": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "record_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "source_id": {
+                      "type": "string"
+                    },
+                    "source_title": {
+                      "type": "string"
+                    },
+                    "trace": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "materials": {
+                    "material_type": "laminate",
+                    "area": 20,
+                    "required_area": 22,
+                    "packages": 9,
+                    "purchased_area": 22.5,
+                    "leftover_area": 2.5,
+                    "record_id": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "cost": {
+                    "packages": 9,
+                    "materials_before_discount": 10800,
+                    "discount_amount": 540,
+                    "materials_cost": 10260,
+                    "labor_cost": 0,
+                    "delivery_cost": 0,
+                    "total": 10260,
+                    "record_id": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "source_id": "00000000-0000-0000-0000-000000000001",
+                  "source_title": "Ламинат — 9 упаковок",
+                  "trace": [
+                    "3 → 2: загрузка сохранённого количества материала"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/from-materials": {
+      "post": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Получить количество материала и рассчитать стоимость",
+        "description": "Сервис 3 запрашивает сервис 2 по готовой площади, затем применяет скидку, работы и доставку.",
+        "operationId": "from_materials_cost_from_materials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostMaterials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/cost/estimate": {
+      "post": {
+        "tags": [
+          "cost"
+        ],
+        "summary": "Рассчитать смету по размерам комнаты",
+        "description": "Последовательность запросов: сервис 3 → сервис 2 → сервис 1. Возвращает геометрию, материалы и стоимость.",
+        "operationId": "estimate_cost_estimate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Estimate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CostMaterials": {
+        "properties": {
+          "price_per_package": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Per Package",
+            "default": 1200,
+            "description": "Цена упаковки или листа, ₽"
+          },
+          "discount_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Discount Percent",
+            "default": 0,
+            "description": "Скидка только на материал, %"
+          },
+          "labor_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Labor Cost",
+            "default": 0,
+            "description": "Стоимость работ, ₽"
+          },
+          "delivery_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Delivery Cost",
+            "default": 0,
+            "description": "Стоимость доставки, ₽"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "Бюджет, ₽; null отключает сравнение"
+          },
+          "materials": {
+            "$ref": "#/components/schemas/MaterialRequest",
+            "description": "Параметры расчёта материалов"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "materials"
+        ],
+        "title": "CostMaterials"
+      },
+      "CostRequest": {
+        "properties": {
+          "price_per_package": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Per Package",
+            "default": 1200,
+            "description": "Цена упаковки или листа, ₽"
+          },
+          "discount_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Discount Percent",
+            "default": 0,
+            "description": "Скидка только на материал, %"
+          },
+          "labor_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Labor Cost",
+            "default": 0,
+            "description": "Стоимость работ, ₽"
+          },
+          "delivery_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Delivery Cost",
+            "default": 0,
+            "description": "Стоимость доставки, ₽"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "Бюджет, ₽; null отключает сравнение"
+          },
+          "packages": {
+            "type": "integer",
+            "maximum": 1e+18,
+            "minimum": 0.0,
+            "title": "Packages",
+            "description": "Количество упаковок или листов"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "packages"
+        ],
+        "title": "CostRequest"
+      },
+      "Estimate": {
+        "properties": {
+          "price_per_package": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Per Package",
+            "default": 1200,
+            "description": "Цена упаковки или листа, ₽"
+          },
+          "discount_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Discount Percent",
+            "default": 0,
+            "description": "Скидка только на материал, %"
+          },
+          "labor_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Labor Cost",
+            "default": 0,
+            "description": "Стоимость работ, ₽"
+          },
+          "delivery_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Delivery Cost",
+            "default": 0,
+            "description": "Стоимость доставки, ₽"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "Бюджет, ₽; null отключает сравнение"
+          },
+          "materials": {
+            "$ref": "#/components/schemas/FromRoom",
+            "description": "Параметры расчёта материалов"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "materials"
+        ],
+        "title": "Estimate"
+      },
+      "FromRoom": {
+        "properties": {
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "laminate",
+              "tile",
+              "wallpaper",
+              "paint",
+              "glass"
+            ],
+            "title": "Material Type",
+            "default": "laminate",
+            "description": "Материал: ламинат, плитка, обои, краска или стекло"
+          },
+          "coverage_per_package": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0001,
+            "title": "Coverage Per Package",
+            "default": 2.5,
+            "description": "Площадь покрытия одной упаковки или листа, м²"
+          },
+          "waste_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Waste Percent",
+            "default": 10,
+            "description": "Запас материала, %"
+          },
+          "room": {
+            "$ref": "#/components/schemas/Room",
+            "description": "Размеры помещения"
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "floor",
+              "ceiling",
+              "walls"
+            ],
+            "title": "Surface",
+            "default": "floor",
+            "description": "Поверхность: пол, потолок, стены или стекло"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room"
+        ],
+        "title": "FromRoom"
+      },
+      "MaterialRequest": {
+        "properties": {
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "laminate",
+              "tile",
+              "wallpaper",
+              "paint",
+              "glass"
+            ],
+            "title": "Material Type",
+            "default": "laminate",
+            "description": "Материал: ламинат, плитка, обои, краска или стекло"
+          },
+          "coverage_per_package": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0001,
+            "title": "Coverage Per Package",
+            "default": 2.5,
+            "description": "Площадь покрытия одной упаковки или листа, м²"
+          },
+          "waste_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Waste Percent",
+            "default": 10,
+            "description": "Запас материала, %"
+          },
+          "area": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Area",
+            "description": "Площадь поверхности, м²"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "area"
+        ],
+        "title": "MaterialRequest"
+      },
+      "Room": {
+        "properties": {
+          "length": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Length",
+            "description": "Длина комнаты, м"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "description": "Ширина комнаты или стекла, м"
+          },
+          "height": {
+            "type": "number",
+            "maximum": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "default": 2.7,
+            "description": "Высота комнаты или стекла, м"
+          },
+          "openings_area": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Openings Area",
+            "default": 0,
+            "description": "Суммарная площадь проёмов в стенах, м²"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "length",
+          "width"
+        ],
+        "title": "Room"
+      },
+      "SavedMaterials": {
+        "properties": {
+          "price_per_package": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Per Package",
+            "default": 1200,
+            "description": "Цена упаковки или листа, ₽"
+          },
+          "discount_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Discount Percent",
+            "default": 0,
+            "description": "Скидка только на материал, %"
+          },
+          "labor_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Labor Cost",
+            "default": 0,
+            "description": "Стоимость работ, ₽"
+          },
+          "delivery_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Delivery Cost",
+            "default": 0,
+            "description": "Стоимость доставки, ₽"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "Бюджет, ₽; null отключает сравнение"
+          },
+          "materials_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Materials Id",
+            "description": "UUID сохранённого результата сервиса материалов"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "materials_id"
+        ],
+        "title": "SavedMaterials"
+      }
+    }
+  }
+}

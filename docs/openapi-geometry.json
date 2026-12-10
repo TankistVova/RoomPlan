@@ -1,0 +1,751 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RoomPlan — Геометрия помещения",
+    "description": "RoomPlan — учебный калькулятор ремонта и остекления. Все величины задаются в метрах, площади — в м², цены — в рублях. У каждого сервиса отдельный интерфейс и SQLite. Зависимости вызываются через HTTP. Для Try it out используйте существующие UUID из списка расчётов. Методы POST создают сохранённые расчёты. Для облачного размещения используйте адрес из Servers: префикс прокси добавляется к пути операции.",
+    "version": "2.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Состояние"
+        ],
+        "summary": "Проверить работоспособность",
+        "description": "Проверяет только текущий процесс; не подтверждает доступность других сервисов или Open-Meteo.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "Геометрия помещения",
+                  "version": "2.1.0"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/geometry/calculate": {
+      "post": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Выполнить самостоятельный расчёт",
+        "description": "Не обращается к другим микросервисам. Успешный результат сохраняется в собственной базе SQLite.",
+        "operationId": "calculate_geometry_calculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Room"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "floor_area": {
+                      "type": "integer"
+                    },
+                    "ceiling_area": {
+                      "type": "integer"
+                    },
+                    "walls_area": {
+                      "type": "number"
+                    },
+                    "gross_walls_area": {
+                      "type": "number"
+                    },
+                    "perimeter": {
+                      "type": "integer"
+                    },
+                    "record_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "floor_area": 20,
+                  "ceiling_area": 20,
+                  "walls_area": 48.6,
+                  "gross_walls_area": 48.6,
+                  "perimeter": 18,
+                  "record_id": "00000000-0000-0000-0000-000000000001"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/glass": {
+      "post": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Рассчитать площадь и массу стекла",
+        "description": "Размеры без рам. Площадь материала учитывает число стёкол; площадь остекления — только размер и количество окон.",
+        "operationId": "glass_calculate_geometry_glass_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Glass"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/calculations": {
+      "get": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Получить список сохранённых расчётов",
+        "description": "Возвращает до 100 последних записей собственной базы, начиная с новых.",
+        "operationId": "calculations_geometry_calculations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/calculations/{record_id}": {
+      "get": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Получить сохранённый расчёт по UUID",
+        "description": "Возвращает исходные параметры и результат. Несуществующий UUID: 404; неверный формат UUID: 422.",
+        "operationId": "calculation_geometry_calculations__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            },
+            "description": "UUID существующего сохранённого расчёта"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/quotes": {
+      "get": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Запросить список смет у сервиса 3",
+        "description": "Первый сервис загружает сохранённые сметы третьего сервиса через HTTP.",
+        "operationId": "quotes_geometry_quotes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/quotes/{record_id}": {
+      "get": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Запросить готовую смету у сервиса 3",
+        "description": "Первый сервис получает результат по UUID, без повторного ввода цен и количества.",
+        "operationId": "quote_geometry_quotes__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            },
+            "description": "UUID существующего сохранённого расчёта"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/locations": {
+      "get": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Найти город через Open-Meteo",
+        "description": "Поиск по названию на русском языке; возвращает регион, страну и координаты. Минимум две буквы.",
+        "operationId": "locations_geometry_locations_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100,
+              "title": "Q"
+            },
+            "description": "Поисковое название города (от 2 до 100 символов)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/thermal": {
+      "post": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Рассчитать теплопередачу с учётом погоды",
+        "description": "Q = U × площадь остекления × разность температур. Open-Meteo вызывается сервером. Кэш 10 минут. Резерв используется только при явно заданном fallback_temperature.",
+        "operationId": "thermal_geometry_thermal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Thermal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/geometry/glazing-estimate": {
+      "post": {
+        "tags": [
+          "geometry"
+        ],
+        "summary": "Рассчитать стоимость замены стекла",
+        "description": "Сервис 1 рассчитывает площадь и обращается к сервису 3, который получает количество листов у сервиса 2. Раскрой не оптимизируется.",
+        "operationId": "glazing_estimate_geometry_glazing_estimate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlazingEstimate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Glass": {
+        "properties": {
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/GlassPane"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Windows",
+            "description": "Группы окон одинаковых размеров"
+          },
+          "density_kg_m3": {
+            "type": "number",
+            "maximum": 30000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Density Kg M3",
+            "default": 2500,
+            "description": "Плотность стекла, кг/м³"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "windows"
+        ],
+        "title": "Glass"
+      },
+      "GlassPane": {
+        "properties": {
+          "width": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "description": "Ширина комнаты или стекла, м"
+          },
+          "height": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "description": "Высота комнаты или стекла, м"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "default": 1,
+            "description": "Количество одинаковых окон, шт."
+          },
+          "panes": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Panes",
+            "default": 1,
+            "description": "Количество стёкол в каждом окне, не камер"
+          },
+          "thickness_mm": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Thickness Mm",
+            "default": 4,
+            "description": "Толщина одного стекла, мм"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "GlassPane"
+      },
+      "GlazingEstimate": {
+        "properties": {
+          "price_per_package": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Per Package",
+            "default": 1200,
+            "description": "Цена упаковки или листа, ₽"
+          },
+          "discount_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Discount Percent",
+            "default": 0,
+            "description": "Скидка только на материал, %"
+          },
+          "labor_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Labor Cost",
+            "default": 0,
+            "description": "Стоимость работ, ₽"
+          },
+          "delivery_cost": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Delivery Cost",
+            "default": 0,
+            "description": "Стоимость доставки, ₽"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "Бюджет, ₽; null отключает сравнение"
+          },
+          "glass": {
+            "$ref": "#/components/schemas/Glass",
+            "description": "Параметры остекления"
+          },
+          "coverage_per_package": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0001,
+            "title": "Coverage Per Package",
+            "default": 3,
+            "description": "Площадь покрытия одной упаковки или листа, м²"
+          },
+          "waste_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Waste Percent",
+            "default": 10,
+            "description": "Запас материала, %"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glass"
+        ],
+        "title": "GlazingEstimate"
+      },
+      "Room": {
+        "properties": {
+          "length": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Length",
+            "description": "Длина комнаты, м"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "description": "Ширина комнаты или стекла, м"
+          },
+          "height": {
+            "type": "number",
+            "maximum": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "default": 2.7,
+            "description": "Высота комнаты или стекла, м"
+          },
+          "openings_area": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Openings Area",
+            "default": 0,
+            "description": "Суммарная площадь проёмов в стенах, м²"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "length",
+          "width"
+        ],
+        "title": "Room"
+      },
+      "Thermal": {
+        "properties": {
+          "glass": {
+            "$ref": "#/components/schemas/Glass",
+            "description": "Параметры остекления"
+          },
+          "weather": {
+            "$ref": "#/components/schemas/Weather",
+            "description": "Настройки получения температуры"
+          },
+          "indoor_temperature": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": -50.0,
+            "title": "Indoor Temperature",
+            "default": 22,
+            "description": "Температура внутри, °C"
+          },
+          "u_value": {
+            "type": "number",
+            "maximum": 20.0,
+            "exclusiveMinimum": 0.0,
+            "title": "U Value",
+            "default": 1.4,
+            "description": "Коэффициент U всей конструкции, Вт/(м²·К)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glass",
+          "weather"
+        ],
+        "title": "Thermal"
+      },
+      "Weather": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "open-meteo",
+              "manual"
+            ],
+            "title": "Source",
+            "default": "open-meteo",
+            "description": "Источник наружной температуры: Open-Meteo или ручной ввод"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "Широта, градусы"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "Долгота, градусы"
+          },
+          "outdoor_temperature": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": -100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdoor Temperature",
+            "description": "Наружная температура при ручном вводе, °C"
+          },
+          "fallback_temperature": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": -100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Temperature",
+            "description": "Явно заданная резервная температура при ошибке API, °C"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Weather"
+      }
+    }
+  }
+}

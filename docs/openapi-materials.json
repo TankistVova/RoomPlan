@@ -1,0 +1,652 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RoomPlan — Расчёт материалов",
+    "description": "RoomPlan — учебный калькулятор ремонта и остекления. Все величины задаются в метрах, площади — в м², цены — в рублях. У каждого сервиса отдельный интерфейс и SQLite. Зависимости вызываются через HTTP. Для Try it out используйте существующие UUID из списка расчётов. Методы POST создают сохранённые расчёты. Для облачного размещения используйте адрес из Servers: префикс прокси добавляется к пути операции.",
+    "version": "2.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Состояние"
+        ],
+        "summary": "Проверить работоспособность",
+        "description": "Проверяет только текущий процесс; не подтверждает доступность других сервисов или Open-Meteo.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "Расчёт материалов",
+                  "version": "2.1.0"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/materials/calculate": {
+      "post": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Выполнить самостоятельный расчёт",
+        "description": "Не обращается к другим микросервисам. Успешный результат сохраняется в собственной базе SQLite.",
+        "operationId": "calculate_materials_calculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "material_type": {
+                      "type": "string"
+                    },
+                    "area": {
+                      "type": "integer"
+                    },
+                    "required_area": {
+                      "type": "integer"
+                    },
+                    "packages": {
+                      "type": "integer"
+                    },
+                    "purchased_area": {
+                      "type": "number"
+                    },
+                    "leftover_area": {
+                      "type": "number"
+                    },
+                    "record_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "material_type": "laminate",
+                  "area": 20,
+                  "required_area": 22,
+                  "packages": 9,
+                  "purchased_area": 22.5,
+                  "leftover_area": 2.5,
+                  "record_id": "00000000-0000-0000-0000-000000000001"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/materials/calculations": {
+      "get": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Получить список сохранённых расчётов",
+        "description": "Возвращает до 100 последних записей собственной базы, начиная с новых.",
+        "operationId": "calculations_materials_calculations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/materials/calculations/{record_id}": {
+      "get": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Получить сохранённый расчёт по UUID",
+        "description": "Возвращает исходные параметры и результат. Несуществующий UUID: 404; неверный формат UUID: 422.",
+        "operationId": "calculation_materials_calculations__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            },
+            "description": "UUID существующего сохранённого расчёта"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/materials/geometry": {
+      "get": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Запросить список геометрии у сервиса 1",
+        "description": "Сервис 2 загружает результаты сервиса 1.",
+        "operationId": "geometry_records_materials_geometry_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/materials/geometry/{record_id}": {
+      "get": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Запросить геометрию у сервиса 1 по UUID",
+        "description": "Возвращает запись первого сервиса с исходными параметрами и рассчитанными площадями.",
+        "operationId": "geometry_record_materials_geometry__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            },
+            "description": "UUID существующего сохранённого расчёта"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/materials/from-saved": {
+      "post": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Рассчитать по сохранённым данным другого сервиса",
+        "description": "Передайте UUID существующего расчёта. Сервер сам получает площадь или количество упаковок через HTTP; повторный ввод этих значений не нужен.",
+        "operationId": "from_saved_materials_from_saved_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedGeometry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный результат; UUID в примере условный",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "geometry": {
+                      "properties": {
+                        "floor_area": {
+                          "type": "integer"
+                        },
+                        "ceiling_area": {
+                          "type": "integer"
+                        },
+                        "walls_area": {
+                          "type": "number"
+                        },
+                        "gross_walls_area": {
+                          "type": "number"
+                        },
+                        "perimeter": {
+                          "type": "integer"
+                        },
+                        "record_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "materials": {
+                      "properties": {
+                        "material_type": {
+                          "type": "string"
+                        },
+                        "area": {
+                          "type": "integer"
+                        },
+                        "required_area": {
+                          "type": "integer"
+                        },
+                        "packages": {
+                          "type": "integer"
+                        },
+                        "purchased_area": {
+                          "type": "number"
+                        },
+                        "leftover_area": {
+                          "type": "number"
+                        },
+                        "record_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "source_id": {
+                      "type": "string"
+                    },
+                    "source_title": {
+                      "type": "string"
+                    },
+                    "trace": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "geometry": {
+                    "floor_area": 20,
+                    "ceiling_area": 20,
+                    "walls_area": 48.6,
+                    "gross_walls_area": 48.6,
+                    "perimeter": 18,
+                    "record_id": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "materials": {
+                    "material_type": "laminate",
+                    "area": 20,
+                    "required_area": 22,
+                    "packages": 9,
+                    "purchased_area": 22.5,
+                    "leftover_area": 2.5,
+                    "record_id": "00000000-0000-0000-0000-000000000001"
+                  },
+                  "source_id": "00000000-0000-0000-0000-000000000001",
+                  "source_title": "Комната 5 × 4 × 2.7 м",
+                  "trace": [
+                    "2 → 1: загрузка сохранённого расчёта площади"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    },
+    "/materials/from-room": {
+      "post": {
+        "tags": [
+          "materials"
+        ],
+        "summary": "Получить площадь и рассчитать материалы",
+        "description": "Сервис 2 обращается к сервису 1 с размерами помещения и округляет количество упаковок вверх.",
+        "operationId": "from_room_materials_from_room_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromRoom"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Сохранённый расчёт не найден"
+          },
+          "422": {
+            "description": "Параметры не прошли проверку"
+          },
+          "502": {
+            "description": "Некорректный ответ зависимого сервиса"
+          },
+          "503": {
+            "description": "Зависимый сервис или Open-Meteo недоступен"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FromRoom": {
+        "properties": {
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "laminate",
+              "tile",
+              "wallpaper",
+              "paint",
+              "glass"
+            ],
+            "title": "Material Type",
+            "default": "laminate",
+            "description": "Материал: ламинат, плитка, обои, краска или стекло"
+          },
+          "coverage_per_package": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0001,
+            "title": "Coverage Per Package",
+            "default": 2.5,
+            "description": "Площадь покрытия одной упаковки или листа, м²"
+          },
+          "waste_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Waste Percent",
+            "default": 10,
+            "description": "Запас материала, %"
+          },
+          "room": {
+            "$ref": "#/components/schemas/Room",
+            "description": "Размеры помещения"
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "floor",
+              "ceiling",
+              "walls"
+            ],
+            "title": "Surface",
+            "default": "floor",
+            "description": "Поверхность: пол, потолок, стены или стекло"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room"
+        ],
+        "title": "FromRoom"
+      },
+      "MaterialRequest": {
+        "properties": {
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "laminate",
+              "tile",
+              "wallpaper",
+              "paint",
+              "glass"
+            ],
+            "title": "Material Type",
+            "default": "laminate",
+            "description": "Материал: ламинат, плитка, обои, краска или стекло"
+          },
+          "coverage_per_package": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0001,
+            "title": "Coverage Per Package",
+            "default": 2.5,
+            "description": "Площадь покрытия одной упаковки или листа, м²"
+          },
+          "waste_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Waste Percent",
+            "default": 10,
+            "description": "Запас материала, %"
+          },
+          "area": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Area",
+            "description": "Площадь поверхности, м²"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "area"
+        ],
+        "title": "MaterialRequest"
+      },
+      "Room": {
+        "properties": {
+          "length": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Length",
+            "description": "Длина комнаты, м"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 10000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "description": "Ширина комнаты или стекла, м"
+          },
+          "height": {
+            "type": "number",
+            "maximum": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "default": 2.7,
+            "description": "Высота комнаты или стекла, м"
+          },
+          "openings_area": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Openings Area",
+            "default": 0,
+            "description": "Суммарная площадь проёмов в стенах, м²"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "length",
+          "width"
+        ],
+        "title": "Room"
+      },
+      "SavedGeometry": {
+        "properties": {
+          "material_type": {
+            "type": "string",
+            "enum": [
+              "laminate",
+              "tile",
+              "wallpaper",
+              "paint",
+              "glass"
+            ],
+            "title": "Material Type",
+            "default": "laminate",
+            "description": "Материал: ламинат, плитка, обои, краска или стекло"
+          },
+          "coverage_per_package": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0001,
+            "title": "Coverage Per Package",
+            "default": 2.5,
+            "description": "Площадь покрытия одной упаковки или листа, м²"
+          },
+          "waste_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Waste Percent",
+            "default": 10,
+            "description": "Запас материала, %"
+          },
+          "geometry_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Geometry Id",
+            "description": "UUID сохранённого результата сервиса геометрии"
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "floor",
+              "ceiling",
+              "walls",
+              "glass"
+            ],
+            "title": "Surface",
+            "default": "floor",
+            "description": "Поверхность: пол, потолок, стены или стекло"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "geometry_id"
+        ],
+        "title": "SavedGeometry"
+      }
+    }
+  }
+}
